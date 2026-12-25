@@ -51,8 +51,21 @@ function Login() {
     </form><p role="alert">{error}</p></main>
 }
 
-const list = gql`query { tasks:getTasks { id title description completed } }`
-const search = gql`query Search($words:String!) { tasks:searchTasks(keywords:$words) { id title description completed } }`
+const pageQuery = gql`
+  query Page($words:String!, $completed:Boolean, $priority:Priority, $page:Int!, $size:Int!) {
+    tasks:searchTasks(keywords:$words, completed:$completed, priority:$priority, page:$page, pageSize:$size) {
+      id title description completed priority
+    }
+    info:taskPage(keywords:$words, completed:$completed, priority:$priority, page:$page, pageSize:$size) {
+      page total
+    }
+  }`
+const priorities = ['Low','Medium','High']
+const size = 10
+function explain(error) {
+  if (error?.networkError?.statusCode === 401) return 'Session expired. Sign out and back in.'
+  return error?.networkError?.result?.error || error?.message
+}
 const add = gql`mutation Add($input:TaskInput!) { createTask(input:$input) { id } }`
 const edit = gql`mutation Edit($id:ID!, $input:TaskInput!) { updateTask(id:$id,input:$input) { id } }`
 const remove = gql`mutation Remove($id:ID!) { deleteTask(id:$id) { id } }`
@@ -61,22 +74,39 @@ function Board() {
   const {email, signOut} = useContext(Auth)
   const client = useApolloClient()
   const [words, find] = useState('')
+  const searchForm = React.useRef(null)
   const [filter, select] = useState('All')
+  const [priorityFilter, setPriority] = useState('')
+  const [page, setPage] = useState(1)
   const [draft, setDraft] = useState(null)
   const [message, report] = useState('')
   const [busy, wait] = useState(false)
-  const {data, loading, error, refetch} = useQuery(words ? search : list, {
-    variables:words ? {words} : {}, fetchPolicy:'no-cache'
+  const {data, loading, error, refetch} = useQuery(pageQuery, {
+    variables:{words, page, size, priority:priorityFilter || null, completed:filter==='All' ? null : filter==='Completed'},
+    fetchPolicy:'no-cache', notifyOnNetworkStatusChange:true
   })
-  const tasks = (data?.tasks || []).filter(t=>filter==='All' || t.completed === (filter==='Completed'))
+  const tasks = data?.tasks || []
+  const total = data?.info.total || 0
+  const pages = Math.max(1,Math.ceil(total/size))
+  React.useEffect(()=>{
+    if (!loading && data && data.info.page !== page) setPage(data.info.page)
+  },[loading,data,page])
   async function save(mutation, variables) {
     wait(true)
     report('')
     try {
       await client.mutate({mutation,variables})
       setDraft(null)
+      if (mutation === add) {
+        find('')
+        select('All')
+        setPriority('')
+        setPage(1)
+        searchForm.current?.reset()
+        if (words || filter!=='All' || priorityFilter || page!==1) return
+      }
       await refetch()
-    } catch (err) { report(err.message) }
+    } catch (err) { report(explain(err)) }
     finally { wait(false) }
   }
   function submit(event) {
@@ -90,24 +120,38 @@ function Board() {
     {draft && <form onSubmit={submit}>
       <label>Title<input autoFocus name="title" required pattern=".*\S.*" maxLength="120" defaultValue={draft.title}/></label>
       <label>Description<textarea name="description" maxLength="2000" defaultValue={draft.description}/></label>
+      <label>Priority <select name="priority" defaultValue={draft.priority || 'Medium'}>
+        {priorities.map(p=><option key={p}>{p}</option>)}
+      </select></label>
       <header><button disabled={busy}>Save task</button><button type="button" className="light" onClick={()=>setDraft(null)}>Cancel</button></header>
     </form>}
-    <header><form className="search" onSubmit={e=>{e.preventDefault(); const term=e.target.elements.term.value.trim(); if(term===words) refetch(); else find(term)}}>
-      <input type="search" name="term" aria-label="Search tasks" placeholder="Title or description" onChange={e=>{if (!e.target.value) find('')}}/>
+    <header><form ref={searchForm} className="search" onSubmit={e=>{e.preventDefault(); const term=e.target.elements.term.value.trim(); if(term===words && page===1) refetch(); else {setPage(1); find(term)}}}>
+      <input type="search" name="term" aria-label="Search tasks" placeholder="Title or description" onChange={e=>{if (!e.target.value) {find(''); setPage(1)}}}/>
       <button>Search</button></form>
-      <select aria-label="Completion status" value={filter} onChange={e=>select(e.target.value)}>
+      <select aria-label="Completion status" value={filter} onChange={e=>{select(e.target.value); setPage(1)}}>
         <option>All</option><option>Open</option><option>Completed</option>
       </select>
+      <select aria-label="Filter priority" value={priorityFilter} onChange={e=>{setPriority(e.target.value);setPage(1)}}>
+        <option value="">All priorities</option>
+        {priorities.map(p=><option key={p}>{p}</option>)}
+      </select>
     </header>
-    <p role="alert">{message || (error?.networkError?.statusCode===401 ? 'Session expired. Sign out and back in.' : error?.message)}</p>
+    <p role="alert">{message || explain(error)}</p>
     {loading ? <p>Loading…</p> : !tasks.length && !error && <p>No tasks here yet. Add a task or change your filters.</p>}
-    {tasks.map(({id,title,description,completed})=><article key={id}>
+    {tasks.map(({id,title,description,completed,priority})=><article key={id}>
       <input type="checkbox" aria-label={'Complete '+title} checked={completed} disabled={busy || !!draft}
-        onChange={()=>save(edit,{id,input:{title,description,completed:!completed}})}/>
-      <section><strong>{completed ? <s>{title}</s> : title}</strong><div>{description}</div></section>
-      <button className="light" disabled={busy || !!draft} onClick={()=>setDraft({id,title,description,completed})}>Edit</button>
+        onChange={()=>save(edit,{id,input:{title,description,priority,completed:!completed}})}/>
+      <section><strong>{completed ? <s>{title}</s> : title}</strong><div>{description}</div>
+        <span className={'badge '+priority}>{priority}</span>
+      </section>
+      <button className="light" disabled={busy || !!draft} onClick={()=>setDraft({id,title,description,completed,priority})}>Edit</button>
       <button className="danger" disabled={busy || !!draft} onClick={()=>{if(confirm('Delete this task?')) save(remove,{id})}}>Delete</button>
     </article>)}
+    {!!total && <nav aria-label="Task pages">
+      <button className="light" disabled={loading || busy || !!draft || page<=1} onClick={()=>setPage(page-1)}>Previous</button>
+      <span aria-live="polite">Page {data.info.page} of {pages} · {total} {total===1?'task':'tasks'}</span>
+      <button className="light" disabled={loading || busy || !!draft || page>=pages} onClick={()=>setPage(page+1)}>Next</button>
+    </nav>}
   </main>
 }
 createRoot(document.getElementById('root')).render(<App/>)

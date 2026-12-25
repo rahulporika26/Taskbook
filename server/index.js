@@ -5,6 +5,7 @@ import { expressMiddleware } from '@as-integrations/express5'
 import { auth, requireLogin } from './auth.js'
 import { cache, prepareIndex, typeDefs, resolvers } from './tasks.js'
 import { User } from './models.js'
+import { limit } from './limits.js'
 
 await mongoose.connect('mongodb://127.0.0.1:27017/taskbook')
 await User.init()
@@ -17,9 +18,10 @@ const api = new ApolloServer({
 })
 await api.start()
 const app = express()
-app.use(express.json())
-app.use('/api', auth)
-app.use('/graphql', requireLogin, expressMiddleware(api, {
+app.use('/api/login', limit('login',30))
+app.use('/api/register', limit('register',30))
+app.use('/api', express.json(), auth)
+app.use('/graphql', limit('ip',500), requireLogin, limit('graphql',100), express.json(), expressMiddleware(api, {
   context:async ({req}) => ({owner:req.owner})
 }))
 app.use((err, req, res, next) => {

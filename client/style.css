@@ -22,3 +22,8 @@ span,section { overflow-wrap:anywhere }
 section div,s { color:#53685e; white-space:pre-wrap }
 input[type=checkbox] { width:21px; height:21px; accent-color:#146048 }
 @media(max-width:520px) { article section { min-width:75% } article { justify-content:flex-end } .search { flex-basis:100% } }
+.badge { display:inline-block; margin-top:6px; padding:2px 10px; border-radius:20px; font-size:14px; font-weight:650 }
+.Low { background:#d9f2e7; color:#135738 }
+.Medium { background:#fff0bd; color:#684600 }
+.High { background:#ffe1e4; color:#8e1e33 }
+nav { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:24px 0 }

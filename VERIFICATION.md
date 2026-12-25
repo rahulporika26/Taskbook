@@ -2,6 +2,20 @@
 
 Scope covers the six-page KoderTroop full-stack assessment. PASS means the listed behavior was observed or the source was inspected as indicated. FAIL includes outstanding deliverables. Optional features are scored separately. This is a local engineering review, not a prediction of the assessor's score.
 
+## Bonus update verification — 25 December 2026
+
+Before editing, the local tag `taskbook-before-bonuses` was created at commit `efd36b6`. It covers 18 reviewed project files. It excludes the environment secret, database contents, dependencies, builds and assessment PDF. The checkpoint contains source code only. No GitHub upload or submission occurred.
+
+| Final check | Result |
+|---|---|
+| npm.cmd run build | PASS — Vite compiled 315 modules |
+| npm.cmd test | PASS — 7 passed, 0 failed, including two nested integration checks |
+| npm.cmd run browser | PASS — 1 Chrome workflow passed, 0 failed |
+| Database checks | PASS — MongoDB ping returned 1, Redis returned PONG and Elasticsearch was green |
+| npm.cmd audit | PASS — zero known vulnerabilities reported |
+
+An initial test compared a full Redis entry with a partial GraphQL selection. The test now requests the same fields before comparing them. The final run above includes that correction. Tests used disposable accounts. Database restart, clean installation and the original secret review below were performed during the earlier baseline verification.
+
 ## Required functionality and evaluation criteria
 
 | PDF requirement or verification check | Status | Evidence |
@@ -44,11 +58,11 @@ Scope covers the six-page KoderTroop full-stack assessment. PASS means the liste
 
 | Optional feature | Status |
 |---|---|
-| Pagination or infinite scrolling | FAIL — absent |
-| Priority levels and sorting or filtering | FAIL — absent |
+| Pagination or infinite scrolling | PASS — Chrome searched 13 tasks, filtered to 12 open and 11 high-priority open tasks, navigated both directions, and removed the final item on page two. The UI returned to page one with 10 tasks. Backend tests covered invalid bounds, Redis page contents, invalidation, ownership and search on both fields. |
+| Priority levels and sorting or filtering | PASS — Low, Medium and High supported. Chrome created High, edited to Low and verified badges. Tests checked Medium for a document without the field, invalid enum rejection, priority filtering and preservation through updates in MongoDB and Elasticsearch. |
 | Profile updates | FAIL — absent |
 | Due dates and reminders | FAIL — absent |
-| Redis rate limiting | FAIL — absent |
+| Redis rate limiting | PASS — the test primed a disposable user's Redis counter at 99, observed success at 100, HTTP 429 and Retry-After on the next request, success for a different account and recovery after shortened expiry. Login and registration use the same middleware with separate IP counters. Their normal flows were exercised without exhausting the shared IP budget. |
 
 The three-day window and early-submission points depend on the invitation receipt and eventual submission times. Neither can be graded from the workspace. The PDF contains no explicit AI assistance restriction. The README discloses assistance.
 
@@ -56,4 +70,4 @@ The three-day window and early-submission points depend on the invitation receip
 
 Follow README.md to start the three services, API and frontend. Run npm.cmd run build, npm.cmd test, npm.cmd run browser and npm.cmd audit. The tests use temporary data. The restart check and secret review were separate manual verification steps.
 
-Local use only. Database ports bind to loopback without database authentication. The Elasticsearch index has no replica on this single node. Search returns up to 1,000 hits. The cache read guard assumes a single API process. Writes across services are separate operations, so an outage can require manual repair. No load, outage-recovery or production deployment testing was performed.
+Local use only. Database ports bind to loopback without database authentication. The Elasticsearch index has no replica on this single node. Search collects matching IDs in batches of 1,000 before MongoDB filtering and paging. Tests did not exercise multi-batch search or high-volume loads. The list cache read guard assumes a single API process. Writes across services are separate operations, so an outage can require manual repair. No outage-recovery or production deployment testing was performed.

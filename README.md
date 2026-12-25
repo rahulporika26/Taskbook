@@ -2,6 +2,12 @@
 
 A local task manager for Windows. Read PLAN.md for the assessment checklist. This implementation was developed with AI assistance. Review and test it before submission and check any rules in the invitation.
 
+## Using priorities and pages
+
+Choose Low (green), Medium (amber) or High (red) when creating or editing a task. Each badge includes text. Existing tasks without a priority appear as Medium, including when filtering. No migration or database reset is required.
+
+Search the title or description and combine the results with the completion and priority menus. Previous and Next move through 10 tasks per page, newest first. Changing a filter or submitting a search returns to page one. Creating a task clears filters to show it. If the last item on a page disappears, the server moves the view to the last available page.
+
 ## 1. Open the project
 
 Open VS Code. Choose File → Open Folder and select Assessment_project. Explorer on the left should show package.json. Choose Terminal → New Terminal. Use PowerShell. Paste one command at a time and press Enter. Leave out the surrounding Markdown fences.
@@ -61,9 +67,9 @@ Use the plus button in the terminal panel for a second terminal. Run `npm.cmd ru
 
 Run `node --env-file=.env --test server/unit.test.js` for four quick checks without Docker. Node loads the secret and runs isolated checks for GraphQL operations, model defaults, invalid input and JWT authentication.
 
-Open a third terminal. Run `npm.cmd run build` to compile the React site into client/dist. Run `npm.cmd test` with the API and services running. Expect four unit tests and one integration test to pass. The integration test creates temporary accounts and cleans up their records. Use the same .env file for the API and tests.
+Open a third terminal. Run `npm.cmd run build` to compile the React site into client/dist. Run `npm.cmd test` with the API and services running. Node counts seven tests including four unit tests, the integration workflow and two nested checks. The integration test creates temporary accounts and cleans up their records. Use the same .env file for the API and tests.
 
-For a sixth test, install Google Chrome if needed and run `npm.cmd run browser` with both servers running and Vite on port 5173. Playwright Core runs Chrome in the background and tests the user interface with a temporary account. Chrome is only needed for this test. If Vite chooses a different port, close any duplicate Vite process and restart it. See VERIFICATION.md for results and limits.
+For the browser test, install Google Chrome if needed and run `npm.cmd run browser` with both servers running and Vite on port 5173. Playwright Core runs Chrome in the background and tests the user interface with a temporary account. Chrome is only needed for this test. If Vite chooses a different port, close any duplicate Vite process and restart it. See VERIFICATION.md for results and limits.
 
 Run `npm.cmd audit` to check the dependency lock file for published advisories. The package.json override pins @graphql-tools/utils to the patched version tested with Apollo Server. Recheck compatibility before upgrading. The local Elasticsearch index uses zero replicas because this project runs a single node.
 
@@ -83,7 +89,29 @@ Try these manual checks too.
 - server/index.js connects services and mounts Apollo Server at /graphql. server/tasks.js implements the two queries and three mutations. Redis saves separate lists for ten minutes. Writes clear the owner's list. Direct Elasticsearch updates keep the design simple. Search uses the index for matching IDs and rechecks ownership in MongoDB.
 - client/main.jsx uses React Context for the current account and Apollo Client for task requests. A fresh client on login keeps accounts separate. client/style.css handles small screens.
 
-Search returns at most 1,000 hits. Database writes and index updates are separate. A service outage after a write may require cache clearing or reindexing. No automatic repair worker is included.
+### Backend pagination
+
+The original getTasks and searchTasks queries still work without paging. For page metadata and results together, use this query with an authenticated request to /graphql.
+
+```graphql
+query {
+  taskPage(keywords: "meeting", completed: false, priority: High, page: 1, pageSize: 10) {
+    total
+    page
+    items { id title description priority completed }
+  }
+}
+```
+
+Page numbers start at 1. Page size defaults to 10 and accepts 1 through 50. Omit filters for all values. The UI shares one backend read between paged searchTasks and taskPage metadata. MongoDB applies filters before counting and paging, with ID as a tie-breaker. Redis caches non-search pages by user, version, filters, page and size for 600 seconds. Writes rotate the owner's version so stale pages are unreachable until they expire.
+
+Elasticsearch returns matching IDs in batches of 1,000. The API gathers those IDs before querying MongoDB, so very broad searches may use significant memory. Database writes and index updates are separate. A service outage after a write may require cache clearing or reindexing. No automatic repair worker is included.
+
+### Request limits
+
+server/limits.js uses atomic Redis counters with a 60-second window beginning at the first request. Login and registration each allow 30 requests per client IP per window. GraphQL allows 500 requests per IP and 100 authenticated requests per account. The local Vite proxy can make clients share an IP. Limits count HTTP requests, including test traffic.
+
+HTTP 429 means the window is full. Wait the number of seconds in Retry-After before retrying. RateLimit-Limit and RateLimit-Remaining describe the last counter checked. Running tests repeatedly within a minute can reach shared limits. Avoid clearing Redis because other users may have cached data.
 
 ## 6. Share after reviewing
 

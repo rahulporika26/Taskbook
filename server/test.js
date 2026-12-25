@@ -12,7 +12,7 @@ async function post(path, body, token) {
     method:'POST', headers:{'Content-Type':'application/json',authorization:'Bearer '+token},
     body:JSON.stringify(body)
   })
-  return {status:response.status, ...await response.json()}
+  return {status:response.status, retry:response.headers.get('retry-after'), ...await response.json()}
 }
 const graphql = (token, query, variables) => post('graphql',{query,variables},token)
 const list = '{getTasks{id completed}}'
@@ -85,6 +85,7 @@ test('private tasks, cache and search', async t => {
   assert.equal(stored.userId.toString(),jwt.decode(a).sub)
   assert.ok(stored.createdAt instanceof Date && stored.updatedAt instanceof Date)
   assert.equal(stored.title,input.title)
+  assert.equal(stored.priority,'Medium')
   assert.equal(await redis.get(key),null)
   for (const word of ['Orchid','Lavender'])
     assert.deepEqual((await search(a,word)).data.searchTasks,[{id}])
@@ -108,4 +109,56 @@ test('private tasks, cache and search', async t => {
   assert.ok((await graphql(a,remove,{id})).errors)
   assert.equal((await fetch('http://127.0.0.1:9200/taskbook/_doc/'+id)).status,404)
   assert.deepEqual((await graphql(a,list)).data.getTasks,[])
+  await t.test('paged cache, priority, combined search and owner isolation', async ()=>{
+    const query = 'query($p:Int!,$q:String!){taskPage(page:$p,pageSize:1,keywords:$q,completed:false,priority:High){items{id title description completed priority} page total}}'
+    const read = async (token,p=1,q='') => (await graphql(token,query,{p,q})).data.taskPage
+    assert.equal((await read(a)).total,0)
+    // Insert a pre-upgrade document for the disposable owner only.
+    const legacy = await Task.collection.insertOne({
+      userId:new mongoose.Types.ObjectId(jwt.decode(a).sub),title:'Legacy',
+      description:'',completed:false,createdAt:new Date(),updatedAt:new Date()
+    })
+    const medium = await graphql(a,'{taskPage(priority:Medium){items{id priority}}}')
+    assert.deepEqual(medium.data.taskPage.items,[{id:String(legacy.insertedId),priority:'Medium'}])
+    await Task.collection.deleteOne({_id:legacy.insertedId})
+    assert.ok((await graphql(a,create,{input:{...input,priority:'Urgent'}})).errors)
+    assert.ok((await graphql(a,'{taskPage(page:0){total}}')).errors)
+    assert.ok((await graphql(a,'{taskPage(pageSize:51){total}}')).errors)
+    for (const priority of ['Low','High','High'])
+      assert.ok((await graphql(a,create,{input:{...input,priority}})).data.createTask.id)
+    const first = await read(a)
+    assert.equal(first.total,2)
+    assert.equal(first.items[0].priority,'High')
+    const version = await redis.get(key+':version')
+    const cached = await redis.get(key+':'+version+':false:High:1:1')
+    assert.deepEqual(JSON.parse(cached),first)
+    assert.deepEqual(await read(a,1,'Lavender'),first)
+    const second = await read(a,2,'Orchid')
+    assert.notEqual(second.items[0].id,first.items[0].id)
+    assert.equal((await read(b,1,'Orchid')).total,0)
+    assert.equal((await read(b)).total,0)
+    await graphql(a,edit,{id:first.items[0].id})
+    const updated = await Task.findById(first.items[0].id)
+    assert.equal(updated.priority,'High')
+    const indexed = await (await fetch('http://127.0.0.1:9200/taskbook/_doc/'+updated.id)).json()
+    assert.equal(indexed._source.priority,'High')
+    assert.equal(indexed._source.completed,true)
+    assert.equal((await read(a)).total,1)
+    assert.equal((await read(a,2,'Orchid')).page,1)
+    await graphql(a,remove,{id:second.items[0].id})
+    assert.equal((await read(a)).total,0)
+  })
+  await t.test('HTTP 429, Retry-After, separate users and reset', async ()=>{
+    const counter = 'taskbook:rate:graphql:'+jwt.decode(a).sub
+    assert.ok(await redis.ttl(counter)>0)
+    await redis.set(counter,'99',{EX:60})
+    assert.equal((await graphql(a,list)).status,200)
+    const blocked = await graphql(a,list)
+    assert.equal(blocked.status,429)
+    assert.ok(Number(blocked.retry)>0 && Number(blocked.retry)<=60)
+    assert.equal((await graphql(b,list)).status,200)
+    await redis.pExpire(counter,100)
+    await new Promise(resolve=>setTimeout(resolve,200))
+    assert.equal((await graphql(a,list)).status,200)
+  })
 })
