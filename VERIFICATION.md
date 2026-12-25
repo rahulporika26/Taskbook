@@ -19,7 +19,7 @@ The candidate was tested on Windows with Node.js 26.15.1, npm 11.21.3 and Chrome
 | Service recovery | PASS — a dated task remained in MongoDB and the schedule during an isolated Elasticsearch outage. Automatic retry restored search without resubmission. A Redis outage produced HTTP 503 and normal authentication resumed after reconnection. |
 | Data integrity | PASS — aggregate checksums of the original users and tasks matched before and after candidate testing. No customer records, checksums or credentials are needed to run the tests. |
 
-The 11 automated results count the Node tests and the Chrome workflow once. The production smoke test, large search and service interruption checks were separate local exercises. The MongoDB restart check below was performed during an earlier verification. No public upload was performed.
+The 11 automated results count the Node tests and the Chrome workflow once. The production smoke test, large search and service interruption checks were separate local exercises. The MongoDB restart check below was performed during an earlier verification.
 
 ## Required functionality and evaluation criteria
 
@@ -56,8 +56,9 @@ The 11 automated results count the Node tests and the Chrome workflow once. The 
 | Docker health | PASS | Compose configuration valid. MongoDB ping ok, Redis PONG and Elasticsearch green. Active probes were used because Compose defines no healthcheck directives. |
 | Secret exposure review | PASS | Git exclusions verified. Scanned candidate files and compiled assets for the actual JWT secret and common token, credential URL and private key patterns. No real credentials identified. This is a scoped scan. |
 | Dependency audit | LIMITED | Offline npm audit reported zero findings. The earlier registry check passed. No new online vulnerability check or container image scan was performed in the final local run. |
-| Git initialization | PASS | Local repository initialized. No remote configured. |
-| Hosted repository shared with assessor | PENDING | Intentionally deferred at user's request. No upload, sharing or submission performed. |
+| Git initialization and remote configuration | PASS | The local `main` branch tracks `origin/main` at [rahulporika26/Taskbook](https://github.com/rahulporika26/Taskbook). |
+| Private GitHub hosting | PASS | GitHub confirmed private visibility. At upload, local and remote `main` matched at `8f7e5e6342230275a154e13f7e0523679f539667`. All 23 uploaded files matched the approved local versions. |
+| Assessor access and final submission | PENDING | The assessor has not been invited and the assessment has not been submitted. |
 
 ## Optional bonuses
 
@@ -69,7 +70,7 @@ The 11 automated results count the Node tests and the Chrome workflow once. The 
 | Due dates and reminders | PASS — optional local date and time input, user-specific schedule, in-app due-soon and overdue notifications, dismissal and completed-task suppression verified. |
 | Redis rate limiting | PASS — the test primed a disposable user's Redis counter at 99, observed success at 100, HTTP 429 and Retry-After on the next request, success for a different account and recovery after shortened expiry. Login and registration use the same middleware with separate IP counters. Their normal flows were exercised without exhausting the shared IP budget. |
 
-The three-day window and early-submission points depend on the invitation receipt and eventual submission times. Neither can be graded from the workspace. The PDF contains no explicit AI assistance restriction. The README discloses assistance.
+The invitation email specifies a two-day submission deadline. Deadline compliance and early-submission points depend on the invitation receipt and final submission times. The GitHub upload does not count as submission. The PDF contains no explicit AI assistance restriction. The README discloses assistance.
 
 ## Reproduce and interpret
 
