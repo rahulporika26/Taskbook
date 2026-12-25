@@ -3,7 +3,7 @@ import { Task } from './models.js'
 import { GraphQLError } from 'graphql'
 import { randomUUID } from 'node:crypto'
 
-export const cache = createClient({url:'redis://127.0.0.1:6379'})
+export const cache = createClient({url:'redis://127.0.0.1:6379',disableOfflineQueue:true})
 cache.on('error', err => console.error(err.message))
 const index = 'http://127.0.0.1:9200/taskbook'
 async function elastic(path, method, data) {
@@ -27,7 +27,22 @@ export async function prepareIndex() {
 }
 
 const key = owner => 'taskbook:' + owner
-const view = task => ({id:task.id, title:task.title, description:task.description, completed:task.completed, priority:task.priority ?? 'Medium'})
+const view = task => ({
+  id:task.id, title:task.title, description:task.description, completed:task.completed,
+  priority:task.priority ?? 'Medium', dueAt:task.dueAt ? new Date(task.dueAt).toISOString() : null
+})
+
+// Require an explicit zone and reject calendar overflow before Date normalizes it.
+export function parseDueAt(value) {
+  if (value === null) return null
+  const match = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/.exec(value)
+  const instant = new Date(value)
+  if (!match || match[1].startsWith('0000') || !Number.isFinite(instant.getTime()) ||
+      new Date(match[1]).toISOString().slice(0,10) !== match[1] ||
+      instant.getUTCFullYear() < 1 || instant.getUTCFullYear() > 9999)
+    throw new GraphQLError('Enter a valid due date and time with Z or a UTC offset.')
+  return instant
+}
 // Only cache a read if no mutation invalidated it while MongoDB was responding.
 const pending = new Map()
 async function list(owner) {
@@ -98,7 +113,37 @@ async function search(owner, words) {
   return (await Task.find({userId:owner, _id:{$in:ids}}).sort({createdAt:-1})).map(view)
 }
 
+// Serialize writes per document. Re-read the source record so a delayed retry
+// never recreates a deleted task or restores an older title or deadline.
+const syncing = new Map()
+const retries = new Map()
+function syncTask(owner, id) {
+  clearTimeout(retries.get(id))
+  retries.delete(id)
+  const previous = syncing.get(id) || Promise.resolve()
+  const work = previous.catch(()=>{}).then(async ()=>{
+    const latest = await Task.findOne({_id:id,userId:owner})
+    pending.delete(owner)
+    await Promise.all([
+      cache.multi().del(key(owner)).set(versionKey(owner),randomUUID(),{EX:1200}).exec(),
+      elastic('/_doc/' + id + '?refresh=wait_for', latest ? 'PUT':'DELETE',
+        latest ? {...view(latest), userId:owner} : undefined)
+    ])
+  }).catch(err=>{
+    if (syncing.get(id) === work) {
+      const timer = setTimeout(()=>syncTask(owner,id).catch(()=>{}),15000)
+      retries.set(id,timer.unref())
+    }
+    throw err
+  }).finally(()=>{
+    if (syncing.get(id) === work) syncing.delete(id)
+  })
+  syncing.set(id,work)
+  return work
+}
+
 async function change(owner, id, input, remove = false) {
+  if (input && Object.hasOwn(input,'dueAt')) input = {...input,dueAt:parseDueAt(input.dueAt)}
   if (input?.priority === null) throw new GraphQLError('Choose Low, Medium or High.')
   if (id !== undefined && !/^[a-f\d]{24}$/i.test(id)) throw new GraphQLError('Invalid task ID.')
   if (!remove && (!input.title.trim() || input.title.trim().length > 120 || input.description.length > 2000))
@@ -106,20 +151,15 @@ async function change(owner, id, input, remove = false) {
   const filter = {_id:id, userId:owner}
   let task
   if (remove) task = await Task.findOneAndDelete(filter)
-  else if (id) task = await Task.findOneAndUpdate(filter, input, {new:true, runValidators:true})
+  else if (id) task = await Task.findOneAndUpdate(filter, input, {returnDocument:'after', runValidators:true})
   else task = await Task.create({...input, userId:owner})
   if (!task) throw new GraphQLError('Task not found.')
   pending.delete(owner)
   try {
-    await Promise.all([
-      cache.del(key(owner)),
-      cache.set(versionKey(owner),randomUUID(),{EX:1200}),
-      elastic('/_doc/' + task.id + '?refresh=wait_for', remove ? 'DELETE':'PUT',
-        remove ? undefined : {...view(task), userId:owner})
-    ])
+    await syncTask(owner,task.id)
   } catch (err) {
     console.error(err.message)
-    throw new GraphQLError('Database changed, but cache or search sync failed. Check services before retrying.', {extensions:{code:'SYNC_FAILED'}})
+    throw new GraphQLError('Change saved. Cache or search sync is delayed and will retry automatically.', {extensions:{code:'SYNC_FAILED'}})
   }
   return view(task)
 }
@@ -134,10 +174,12 @@ function pageFor(context, args) {
 
 export const typeDefs = `
   enum Priority { Low Medium High }
-  type Task { id: ID!, title: String!, description: String!, completed: Boolean!, priority: Priority! }
-  input TaskInput { title: String!, description: String!, completed: Boolean!, priority: Priority }
+  type Task { id: ID!, title: String!, description: String!, completed: Boolean!, priority: Priority!, dueAt: String }
+  input TaskInput { title: String!, description: String!, completed: Boolean!, priority: Priority, dueAt: String }
+  type Deadline { id: ID!, title: String!, dueAt: String! }
   type TaskPage { items: [Task!]!, total: Int!, page: Int! }
   type Query {
+    schedule: [Deadline!]!
     getTasks: [Task!]!
     searchTasks(keywords: String!, completed: Boolean, priority: Priority, page: Int, pageSize: Int! = 10): [Task!]!
     taskPage(keywords: String! = "", completed: Boolean, priority: Priority, page: Int! = 1, pageSize: Int! = 10): TaskPage!
@@ -149,6 +191,11 @@ export const typeDefs = `
   }`
 export const resolvers = {
   Query:{
+    schedule: async (_, args, {owner}) => {
+      const rows = await Task.find({userId:owner,completed:false,dueAt:{$type:'date'}})
+        .select('title dueAt').sort({dueAt:1,_id:1})
+      return rows.map(task=>({id:task.id,title:task.title,dueAt:task.dueAt.toISOString()}))
+    },
     taskPage: (_, args, context) => pageFor(context,args),
     getTasks: (_, args, {owner}) => list(owner),
     searchTasks: async (_, args, context) => {

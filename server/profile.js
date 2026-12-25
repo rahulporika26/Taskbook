@@ -50,7 +50,7 @@ profile.patch('/', async (req,res)=>{
   const update = {$set:changes}
   if (sensitive) update.$inc = {sessionVersion:1}
   try {
-    const user = await User.findOneAndUpdate(filter,update,{new:true,runValidators:true})
+    const user = await User.findOneAndUpdate(filter,update,{returnDocument:'after',runValidators:true})
       .select('name email sessionVersion')
     if (!user) return res.status(401).json({error:'Session expired. Sign in again.'})
     res.json({...details(user), ...(sensitive ? {token:issueToken(user)} : {})})

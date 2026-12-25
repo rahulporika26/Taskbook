@@ -2,6 +2,10 @@
   "name": "taskbook",
   "private": true,
   "type": "module",
+  "allowScripts": {
+    "@apollo/protobufjs": false,
+    "esbuild": false
+  },
   "scripts": {
     "api": "node --env-file=.env server/index.js",
     "dev": "vite client",

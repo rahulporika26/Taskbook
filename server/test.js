@@ -110,7 +110,7 @@ test('private tasks, cache and search', async t => {
   assert.equal((await fetch('http://127.0.0.1:9200/taskbook/_doc/'+id)).status,404)
   assert.deepEqual((await graphql(a,list)).data.getTasks,[])
   await t.test('paged cache, priority, combined search and owner isolation', async ()=>{
-    const query = 'query($p:Int!,$q:String!){taskPage(page:$p,pageSize:1,keywords:$q,completed:false,priority:High){items{id title description completed priority} page total}}'
+    const query = 'query($p:Int!,$q:String!){taskPage(page:$p,pageSize:1,keywords:$q,completed:false,priority:High){items{id title description completed priority dueAt} page total}}'
     const read = async (token,p=1,q='') => (await graphql(token,query,{p,q})).data.taskPage
     assert.equal((await read(a)).total,0)
     // Insert a pre-upgrade document for the disposable owner only.
@@ -147,6 +147,39 @@ test('private tasks, cache and search', async t => {
     assert.equal((await read(a,2,'Orchid')).page,1)
     await graphql(a,remove,{id:second.items[0].id})
     assert.equal((await read(a)).total,0)
+  })
+  await t.test('private deadlines, reminders, cache and index lifecycle', async ()=>{
+    const deadlines = async token => (await graphql(token,'{schedule{id dueAt}}')).data.schedule
+    const change = 'mutation($id:ID!,$input:TaskInput!){updateTask(id:$id,input:$input){id dueAt}}'
+    const page = '{taskPage{items{id dueAt}}}'
+    const dueAt = '2030-06-01T04:30:00.000Z'
+    assert.deepEqual(await deadlines(a),[])
+    assert.ok((await graphql(a,create,{input:{...input,dueAt:'2030-02-30T12:00Z'}})).errors)
+    const {id} = (await graphql(a,create,{input:{...input,dueAt:'2030-06-01T10:00+05:30'}})).data.createTask
+    const cachedDue = async () => (await graphql(a,page)).data.taskPage.items.find(row=>row.id===id).dueAt
+    assert.equal(await cachedDue(),dueAt)
+    assert.equal((await Task.findById(id)).dueAt.toISOString(),dueAt)
+    assert.deepEqual(await deadlines(a),[{id,dueAt}])
+    assert.deepEqual(await deadlines(b),[])
+    assert.ok((await graphql(b,change,{id,input:{...input,dueAt:null}})).errors)
+    assert.equal((await graphql(a,change,{id,input:{...input,completed:true}})).data.updateTask.dueAt,dueAt)
+    assert.deepEqual(await deadlines(a),[])
+    await graphql(a,change,{id,input})
+    assert.deepEqual(await deadlines(a),[{id,dueAt}])
+    const past = '2020-01-01T00:00:00.000Z'
+    const indexed = async () => (await (await fetch('http://127.0.0.1:9200/taskbook/_doc/'+id)).json())._source.dueAt
+    await graphql(a,change,{id,input:{...input,dueAt:past}})
+    assert.equal(await cachedDue(),past)
+    assert.equal(await indexed(),past)
+    assert.deepEqual(await deadlines(a),[{id,dueAt:past}])
+    assert.ok((await search(a,'Lavender')).data.searchTasks.some(task=>task.id===id))
+    await graphql(a,change,{id,input:{...input,dueAt:null}})
+    assert.equal(await cachedDue(),null)
+    assert.equal(await indexed(),null)
+    assert.deepEqual(await deadlines(a),[])
+    await graphql(a,change,{id,input:{...input,dueAt}})
+    await graphql(a,remove,{id})
+    assert.deepEqual(await deadlines(a),[])
   })
   await t.test('HTTP 429, Retry-After, separate users and reset', async ()=>{
     const counter = 'taskbook:rate:graphql:'+jwt.decode(a).sub

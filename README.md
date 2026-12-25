@@ -2,6 +2,19 @@
 
 A local task manager for Windows. Read PLAN.md for the assessment checklist. This implementation was developed with AI assistance. Review and test it before submission and check any rules in the invitation.
 
+## Due dates and in-app reminders
+
+1. Sign in, select **+ New task** and enter a title. Choose a local date and time under **Due date and time**, or leave it blank. Save the task.
+2. Set the time more than one hour ahead to see **Upcoming**. Open **Schedule** to see every open dated task ordered by deadline, including tasks on other pages and outside the current search or filters.
+3. Select **Edit**, move the deadline to two minutes ahead and save. A **Due soon** notification appears in the final hour. Dismiss it and keep the tab open. At the deadline a separate **Overdue** notification appears. Past dates are allowed and immediately overdue.
+4. Complete the task to stop reminders. The saved date remains on the task. Reopen it to restore the reminder if applicable. To clear it entirely, choose **Edit → Remove due date → Save task**. Deleting a task also removes it from the schedule.
+
+Notifications appear inside the signed-in app. No email, browser permissions, push service or external scheduler is needed. The UI checks time every five seconds, requests the schedule every 30 seconds and refreshes it after task changes and when the tab becomes visible. Dismissal applies to that task, deadline and reminder stage in the current tab session. If the app is closed, the next sign-in shows currently relevant reminders. No alerts are delivered while closed. Background tabs may be throttled.
+
+The editor uses the browser time zone and previews the local time including its zone. The API accepts ISO date-times with Z or an explicit UTC offset and stores the instant in MongoDB. A nonexistent local time during a daylight-saving change is rejected. When clocks repeat a time, a new entry uses the earlier occurrence. An unchanged input preserves the original instant. The device clock must be accurate.
+
+GraphQL TaskInput accepts an optional dueAt string such as `2030-06-01T10:00:00+05:30`. Omitting it on update preserves the date. Explicit null removes it. Old tasks require no migration. The authenticated schedule query returns only the owner's open dated tasks with id, title and dueAt. It is independent of task pagination and reads MongoDB directly.
+
 ## My profile
 
 Sign in and select **My profile** in the task header. The dialog shows your saved name and email. Older accounts start with an empty name. Add a name of 1–80 characters and choose **Save profile**. No database migration or reset is needed.
@@ -47,7 +60,7 @@ npm.cmd ci
 Test-Path .env
 ```
 
-The first command installs the versions in package-lock.json. If the lock file is absent, use `npm.cmd install` instead to generate it. Using npm.cmd avoids the PowerShell script wrapper. The second command checks for the local configuration. Only if it returns False, generate a private signing key once.
+The first command installs the versions in package-lock.json. Keep optional dependencies enabled so esbuild can use the platform binary from the lock file. The project declines two unnecessary postinstall scripts on npm versions supporting allowScripts. Using npm.cmd avoids the PowerShell script wrapper. The second command checks for the local configuration. Only if it returns False, generate a private signing key once.
 
 ```powershell
 node -e "require('fs').writeFileSync('.env','JWT_SECRET='+require('crypto').randomBytes(48).toString('hex'),{flag:'wx'})"
@@ -75,9 +88,9 @@ Use the plus button in the terminal panel for a second terminal. Run `npm.cmd ru
 
 ## 5. Test
 
-Run `node --env-file=.env --test server/unit.test.js` for four quick checks without Docker. Node loads the secret and runs isolated checks for GraphQL operations, model defaults, invalid input and JWT authentication.
+Run `node --env-file=.env --test server/unit.test.js` for five checks without Docker. Node loads the secret and checks dates and reminder boundaries, GraphQL operations, model defaults, invalid input and JWT authentication.
 
-Open a third terminal. Run `npm.cmd run build` to compile the React site into client/dist. Run `npm.cmd test` with the API and services running. Node counts eight tests including four unit tests, the integration workflow and three nested checks. The integration test creates temporary accounts and cleans up their records. Use the same .env file for the API and tests.
+Open a third terminal. Run `npm.cmd run build` to compile the React site into client/dist. Run `npm.cmd test` with the API and services running. Node counts ten tests including five unit tests, the integration workflow and four nested checks. The integration test creates temporary accounts and cleans up their records. Use the same .env file for the API and tests.
 
 For the browser test, install Google Chrome if needed and run `npm.cmd run browser` with both servers running and Vite on port 5173. Playwright Core runs Chrome in the background and tests the user interface with a temporary account. Chrome is only needed for this test. If Vite chooses a different port, close any duplicate Vite process and restart it. See VERIFICATION.md for results and limits.
 
@@ -96,7 +109,7 @@ Try these manual checks too.
 - package.json defines the commands and libraries. client/vite.config.js forwards local requests to avoid separate browser origins.
 - server/models.js defines users and tasks. MongoDB is the permanent record. Mongoose checks field types and timestamps.
 - server/auth.js handles REST requests to POST /api/register and POST /api/login. bcrypt hashes passwords. The JWT identifies the owner on protected requests.
-- server/index.js connects services and mounts Apollo Server at /graphql. server/tasks.js implements the three queries and three mutations. Redis saves separate lists for ten minutes. Writes clear the owner's list. Direct Elasticsearch updates keep the design simple. Search uses the index for matching IDs and rechecks ownership in MongoDB.
+- server/index.js connects services and mounts Apollo Server at /graphql. server/tasks.js implements the four queries and three mutations. Redis saves separate lists for ten minutes. Writes clear the owner's list. Direct Elasticsearch updates keep the design simple. Search uses the index for matching IDs and rechecks ownership in MongoDB.
 - client/Profile.jsx calls server/profile.js with a bearer token. GET /api/profile returns only name and email. PATCH /api/profile accepts name, email, currentPassword and newPassword. Sensitive updates require currentPassword and return a replacement token. Confirmation is checked in the browser. The server uses the signed account ID and checks the session version in MongoDB for both profile and GraphQL requests. The profile routes share a Redis limit of 30 requests per account per minute.
 - client/main.jsx uses React Context for the current account and Apollo Client for task requests. A fresh client on login keeps accounts separate. client/style.css handles small screens.
 
@@ -116,7 +129,7 @@ query {
 
 Page numbers start at 1. Page size defaults to 10 and accepts 1 through 50. Omit filters for all values. The UI shares one backend read between paged searchTasks and taskPage metadata. MongoDB applies filters before counting and paging, with ID as a tie-breaker. Redis caches non-search pages by user, version, filters, page and size for 600 seconds. Writes rotate the owner's version so stale pages are unreachable until they expire.
 
-Elasticsearch returns matching IDs in batches of 1,000. The API gathers those IDs before querying MongoDB, so very broad searches may use significant memory. Database writes and index updates are separate. A service outage after a write may require cache clearing or reindexing. No automatic repair worker is included.
+Elasticsearch returns matching IDs in batches of 1,000. The API gathers those IDs before querying MongoDB, so very broad searches may use significant memory. MongoDB is the source of truth. After a successful write, a cache or index failure returns SYNC_FAILED. The change is already saved. Restore the services and refresh the search instead of submitting the task again. While the API remains running it retries every 15 seconds using the latest stored task. A process restart discards pending retries. In that case a missed update may need reindexing or a task edit. A Redis outage prevents rate checks, so requests receive HTTP 503 until Redis reconnects.
 
 ### Request limits
 
@@ -124,19 +137,14 @@ server/limits.js uses atomic Redis counters with a 60-second window beginning at
 
 HTTP 429 means the window is full. Wait the number of seconds in Retry-After before retrying. RateLimit-Limit and RateLimit-Remaining describe the last counter checked. Running tests repeatedly within a minute can reach shared limits. Avoid clearing Redis because other users may have cached data.
 
-## 6. Share after reviewing
+## 6. Review the local repository
 
-Create an empty repository on GitHub without adding a README there. Replace YOUR-REPOSITORY-URL below with its HTTPS URL. Run the final push only when ready to upload.
+This project already has Git history. Review the working tree, latest commit and tracked file list before sharing.
 
 ```powershell
-git init
 git status --short
-git add .gitignore README.md PLAN.md VERIFICATION.md package.json package-lock.json compose.yaml client server
-git diff --cached --stat
-git commit -m "Build private task manager with search and caching"
-git branch -M main
-git remote add origin YOUR-REPOSITORY-URL
-git push -u origin main
+git log -1 --oneline
+git ls-files
 ```
 
-These initialize history, list changes, select project files, preview selected files, save a snapshot, name the branch, connect GitHub and upload. Skip initialization or adding origin if already configured. Confirm .env, node_modules and the assessment PDF are absent from the preview. Give the assessor access and send the repository link through the requested channel.
+An empty status means there are no pending changes. Confirm that client/Reminders.jsx and client/deadlines.js are tracked and .env, node_modules, client/dist and the assessment PDF are excluded. Share only the reviewed repository when ready. Do not send a copy of your entire development folder.

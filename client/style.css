@@ -35,3 +35,17 @@ nav { display:flex; align-items:center; justify-content:space-between; gap:10px;
 .profile fieldset small { letter-spacing:normal; font-weight:500 }
 .profile p { margin:0; font-size:.94rem }
 .profile [role=status] { color:#146048; font-weight:600 }
+.task-editor { grid-template-columns:minmax(0,1fr) }
+.date-field { color:#496456; font-size:.9rem; overflow-wrap:anywhere }
+.date-field label { color:#18382f; font-size:1rem }
+.date-field input { min-width:0; padding-inline:6px; margin-bottom:6px }
+.date-field button { margin-top:8px }
+.deadline { display:block; margin-top:6px; color:#456253; font-size:.9rem }
+.notification { display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; border-radius:12px; padding:14px; margin-bottom:8px }
+.notification[data-phase="Due soon"] { background:#fff0bd }
+.notification[data-phase="Overdue"] { background:#ffe1e4 }
+[data-phase="Due soon"] { color:#744900 }
+[data-phase="Overdue"] { color:#922137 }
+aside details { border:1px solid #ccd7cf; background:white; border-radius:12px; padding:12px 16px; margin-bottom:18px; overflow-wrap:anywhere }
+aside summary { cursor:pointer; font-weight:600 }
+aside li { margin-top:10px }

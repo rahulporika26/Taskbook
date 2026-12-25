@@ -3,7 +3,25 @@ import assert from 'node:assert/strict'
 import { buildSchema, validateSchema } from 'graphql'
 import jwt from 'jsonwebtoken'
 import { Task } from './models.js'
-import { typeDefs, resolvers } from './tasks.js'
+import { typeDefs, resolvers, parseDueAt } from './tasks.js'
+import { phase, localMinute, toInstant } from '../client/deadlines.js'
+
+test('deadline offsets, validation, local round trip and reminder boundaries', ()=>{
+  const due = '2028-02-29T04:30:00.000Z'
+  assert.equal(parseDueAt('2028-02-29T10:00+05:30').toISOString(),due)
+  assert.equal(parseDueAt('2028-02-28T23:30:00-05:00').toISOString(),due)
+  assert.equal(parseDueAt(null),null)
+  for (const invalid of ['','0000-12-31T23:30-03:00','2027-02-29T10:00Z','2028-02-29T24:00Z','2028-02-29T12:00','2028-02-29T11:00+15:00'])
+    assert.throws(()=>parseDueAt(invalid),/valid due date/)
+  assert.equal(toInstant(localMinute(due)),due)
+  const original = '2030-11-03T06:30:17.345Z'
+  assert.equal(toInstant(localMinute(original),original),original)
+  assert.equal(toInstant(''),null)
+  const time = Date.parse(due)
+  assert.equal(phase(due,time-3600001),'Upcoming')
+  assert.equal(phase(due,time-3600000),'Due soon')
+  assert.equal(phase(due,time),'Overdue')
+})
 import { requireLogin } from './auth.js'
 
 test('GraphQL contract has a resolver for each operation', () => {

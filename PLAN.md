@@ -26,7 +26,7 @@ The deadline is three days from receipt of the link. Check your invitation for t
 
 ## Bonus progress
 
-Pagination, priority filtering and Redis rate limiting were implemented before profile work. Page 4 requires editing name, email and password. The following profile steps were completed locally.
+Pagination, priority filtering and Redis rate limiting were implemented before profile work. The optional profile feature covers name, email and password. The following profile steps were completed locally.
 
 1. Save the pre-profile source as Git tag `taskbook-before-profile`. Record aggregate checksums to check existing data after tests.
 2. Add optional name and session-version fields with defaults for existing accounts. Preserve user IDs and task references.
@@ -34,4 +34,4 @@ Pagination, priority filtering and Redis rate limiting were implemented before p
 4. Add a responsive React profile dialog with separate password confirmation, feedback and a return to the task list.
 5. Test existing and new functionality, account isolation, session revocation, Chrome layout, build, dependency audit and data preservation. Results are in VERIFICATION.md.
 
-Due dates and reminders remain deferred. Repository hosting and submission have not been performed.
+The fifth bonus adds optional due dates, a private schedule and in-app notifications one hour before the deadline and at expiry. See README.md for the workflow and VERIFICATION.md for test results. Repository hosting and submission have not been performed.
