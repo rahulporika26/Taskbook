@@ -2,6 +2,7 @@ import React, {createContext, useContext, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ApolloClient, ApolloProvider, InMemoryCache, gql, useQuery, useApolloClient} from '@apollo/client'
 import './style.css'
+import Profile from './Profile.jsx'
 
 const Auth = createContext(null)
 function App() {
@@ -10,9 +11,9 @@ function App() {
     const client = new ApolloClient({
       uri:'/graphql', cache:new InMemoryCache(), headers:{authorization:'Bearer ' + token}
     })
-    setSession({client, email})
+    setSession({client, email, token})
   }
-  return <Auth.Provider value={{signIn, signOut:()=>setSession(null), email:session?.email}}>
+  return <Auth.Provider value={{signIn, signOut:()=>setSession(null), email:session?.email, token:session?.token}}>
     {session ? <ApolloProvider client={session.client}><Board/></ApolloProvider> : <Login/>}
   </Auth.Provider>
 }
@@ -34,7 +35,7 @@ function Login() {
         })
         const result = await response.json()
         if (!response.ok) throw Error(result.error)
-        if (result.token) signIn(result.token, data.email)
+        if (result.token) signIn(result.token, result.email)
       }
     } catch (err) { report(err.message) }
     finally { wait(false) }
@@ -71,7 +72,8 @@ const edit = gql`mutation Edit($id:ID!, $input:TaskInput!) { updateTask(id:$id,i
 const remove = gql`mutation Remove($id:ID!) { deleteTask(id:$id) { id } }`
 
 function Board() {
-  const {email, signOut} = useContext(Auth)
+  const {email, token, signIn, signOut} = useContext(Auth)
+  const [showProfile, openProfile] = useState(false)
   const client = useApolloClient()
   const [words, find] = useState('')
   const searchForm = React.useRef(null)
@@ -115,7 +117,11 @@ function Board() {
     save(draft.id ? edit : add, {id:draft.id, input})
   }
   return <main>
-    <header><small>✓ TASKBOOK</small><span>{email}</span><button className="light" onClick={signOut}>Sign out</button></header>
+    <header><small>✓ TASKBOOK</small><span>{email}</span>
+      <button className="light" disabled={busy} onClick={()=>openProfile(true)}>My profile</button>
+      <button className="light" onClick={signOut}>Sign out</button>
+    </header>
+    {showProfile && <Profile token={token} signIn={signIn} signOut={signOut} close={()=>openProfile(false)}/>}
     <header><h1>My tasks</h1><button disabled={busy || !!draft} onClick={()=>setDraft({completed:false})}>+ New task</button></header>
     {draft && <form onSubmit={submit}>
       <label>Title<input autoFocus name="title" required pattern=".*\S.*" maxLength="120" defaultValue={draft.title}/></label>

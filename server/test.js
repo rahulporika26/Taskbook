@@ -161,4 +161,62 @@ test('private tasks, cache and search', async t => {
     await new Promise(resolve=>setTimeout(resolve,200))
     assert.equal((await graphql(a,list)).status,200)
   })
+  await t.test('profile ownership, legacy users, credentials and token revocation', async ()=>{
+    const email = randomUUID()+'@example.test'
+    const nextEmail = randomUUID()+'@example.test'
+    const password = randomUUID()
+    const newPassword = randomUUID()
+    // Reproduce a legacy record and JWT without updating any existing accounts.
+    const {insertedId} = await User.collection.insertOne({email,passwordHash:await bcrypt.hash(password,12)})
+    users.push(email,nextEmail)
+    const legacy = jwt.sign({sub:String(insertedId)},process.env.JWT_SECRET,{expiresIn:300})
+    const profile = async (token,body)=>{
+      const response = await fetch('http://127.0.0.1:4000/api/profile',{
+        method:body ? 'PATCH':'GET',
+        headers:{authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify(body)
+      })
+      const result = await response.json()
+      assert.ok(Object.keys(result).every(k=>['name','email','token','error'].includes(k)))
+      return {status:response.status,...result}
+    }
+    assert.equal((await profile('')).status,401)
+    assert.equal((await profile('invalid',{name:'Not permitted'})).status,401)
+    assert.deepEqual(await profile(legacy),{status:200,name:'',email})
+    const before = await profile(b)
+    assert.equal((await profile(legacy,{userId:jwt.decode(b).sub,name:'Other'})).status,400)
+    for (const change of [{name:'   '},{name:'a'.repeat(81)},{email:'not-an-email'},
+      {sessionVersion:9},{passwordHash:'test'},{email:nextEmail},{newPassword:'short',currentPassword:password},
+      {newPassword:password,currentPassword:password},{newPassword:'é'.repeat(37),currentPassword:password}])
+      assert.equal((await profile(legacy,change)).status,400)
+    assert.equal((await profile(legacy,{email:nextEmail,currentPassword:randomUUID()})).status,403)
+    assert.equal((await profile(legacy,{newPassword,currentPassword:randomUUID()})).status,403)
+    assert.equal((await profile(legacy,{email:before.email.toUpperCase(),currentPassword:password,name:'Rollback'})).status,409)
+    assert.deepEqual(await profile(legacy),{status:200,name:'',email})
+    assert.equal((await profile(legacy,{name:'  Mira  '})).name,'Mira')
+    const task = (await graphql(legacy,create,{input})).data.createTask
+    const changed = await profile(legacy,{email:nextEmail.toUpperCase(),currentPassword:password})
+    assert.equal(changed.status,200)
+    assert.equal(changed.email,nextEmail)
+    assert.equal((await profile(legacy)).status,401)
+    assert.equal((await graphql(legacy,list)).status,401)
+    assert.equal((await post('api/login',{email,password})).status,401)
+    const otherSession = (await post('api/login',{email:nextEmail,password})).token
+    assert.ok(otherSession)
+    const updated = await profile(changed.token,{currentPassword:password,newPassword})
+    assert.equal(updated.status,200)
+    assert.equal((await profile(otherSession)).status,401)
+    assert.equal((await graphql(changed.token,list)).status,401)
+    assert.equal((await post('api/login',{email:nextEmail,password})).status,401)
+    const login = await post('api/login',{email:nextEmail,password:newPassword})
+    assert.equal(login.status,200)
+    assert.deepEqual(await profile(login.token),{status:200,name:'Mira',email:nextEmail})
+    const record = await User.findById(insertedId).lean()
+    assert.equal(bcrypt.getRounds(record.passwordHash),12)
+    assert.ok(await bcrypt.compare(newPassword,record.passwordHash))
+    assert.ok(!('password' in record || 'newPassword' in record || 'currentPassword' in record))
+    assert.deepEqual((await graphql(updated.token,list)).data.getTasks,[{id:task.id,completed:false}])
+    assert.deepEqual(await profile(b),before)
+    assert.deepEqual((await graphql(b,list)).data.getTasks,[])
+  })
 })

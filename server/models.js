@@ -1,6 +1,8 @@
 import mongoose from 'mongoose'
 const { Schema, model } = mongoose
 export const User = model('User', new Schema({
+  name: { type: String, default: '', trim: true, maxlength: 80 },
+  sessionVersion: { type: Number, default: 0 },
   email: { type: String, required: true, unique: true },
   passwordHash: { type: String, required: true }
 }))

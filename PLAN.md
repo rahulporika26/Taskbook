@@ -24,4 +24,14 @@ The deadline is three days from receipt of the link. Check your invitation for t
 2. Rehearse the README from a clean checkout. Explain library choices, environment variables, Redis and Elasticsearch setup and troubleshooting. Review readable modern JavaScript, component boundaries, error handling and secrets before committing.
 3. Share the repository with the assessor through GitHub or another version control host. Confirm they can access it.
 
-Only after required checks pass, consider pagination or infinite scroll, priorities with sorting or filtering, profile editing, due dates with reminders, and Redis rate limiting.
+## Bonus progress
+
+Pagination, priority filtering and Redis rate limiting were implemented before profile work. Page 4 requires editing name, email and password. The following profile steps were completed locally.
+
+1. Save the pre-profile source as Git tag `taskbook-before-profile`. Record aggregate checksums to check existing data after tests.
+2. Add optional name and session-version fields with defaults for existing accounts. Preserve user IDs and task references.
+3. Protect profile reads and updates with JWT authentication, account-scoped rate limits, field validation, unique email enforcement and current-password checks for sensitive changes. Reject superseded sessions on both APIs.
+4. Add a responsive React profile dialog with separate password confirmation, feedback and a return to the task list.
+5. Test existing and new functionality, account isolation, session revocation, Chrome layout, build, dependency audit and data preservation. Results are in VERIFICATION.md.
+
+Due dates and reminders remain deferred. Repository hosting and submission have not been performed.

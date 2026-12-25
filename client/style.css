@@ -27,3 +27,11 @@ input[type=checkbox] { width:21px; height:21px; accent-color:#146048 }
 .Medium { background:#fff0bd; color:#684600 }
 .High { background:#ffe1e4; color:#8e1e33 }
 nav { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:24px 0 }
+.profile { width:min(480px,94vw); max-height:92dvh; padding:clamp(14px,4vw,26px); background:#f3f5ef; color:inherit; border:0; border-radius:20px; box-shadow:0 18px 60px #163d3226 }
+.profile::backdrop { background:#0c2d25a6 }
+.profile h1 { font-size:1.8rem }
+.profile form { grid-template-columns:minmax(0,1fr); padding:16px }
+.profile fieldset { display:grid; gap:14px; min-width:0; grid-template-columns:minmax(0,1fr); border:none; padding:0; margin:0 }
+.profile fieldset small { letter-spacing:normal; font-weight:500 }
+.profile p { margin:0; font-size:.94rem }
+.profile [role=status] { color:#146048; font-weight:600 }

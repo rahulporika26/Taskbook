@@ -7,15 +7,17 @@ import { createClient } from 'redis'
 import { User, Task } from './models.js'
 
 test('Chrome desktop and phone task workflow', async t => {
-  const email = randomUUID() + '@example.test'
-  const password = randomUUID()
+  const originalEmail = randomUUID() + '@example.test'
+  const nextEmail = randomUUID() + '@example.test'
+  let email = originalEmail
+  let password = randomUUID()
   const browser = await chromium.launch({channel:'chrome', headless:true})
   t.after(async () => {
     await browser.close()
     await mongoose.connect('mongodb://127.0.0.1:27017/taskbook')
     const redis = createClient({url:'redis://127.0.0.1:6379'})
     try {
-      const user = await User.findOne({email})
+      const user = await User.findOne({email:{$in:[originalEmail,nextEmail]}})
       if (!user) return
       await redis.connect()
       for (const task of await Task.find({userId:user.id})) {
@@ -59,8 +61,43 @@ test('Chrome desktop and phone task workflow', async t => {
   await click('Save task')
   await visible('Orchid')
   await fits(1280)
+  await click('My profile')
+  const dialog = page.getByRole('dialog')
+  const field = label => dialog.getByLabel(label,{exact:true})
+  assert.equal(await field('Email').inputValue(),email)
+  await field('Name').fill('Mira')
+  await click('Save profile')
+  await visible('Profile saved.')
+  await field('Email').fill(nextEmail)
+  await field('Current password').fill('incorrect')
+  await click('Save profile')
+  await visible('Current password is incorrect.')
+  await field('Current password').fill(password)
+  await click('Save profile')
+  await visible('Profile saved. Other sessions have been signed out.')
+  email = nextEmail
+  await click('Change password')
+  await fits(320)
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth))
+  const replacement = randomUUID()
+  await field('Current password').fill(password)
+  await field('New password').fill(replacement)
+  await field('Confirm new password').fill('different')
+  await click('Save password')
+  await visible('New passwords do not match.')
+  await field('Confirm new password').fill(replacement)
+  await click('Save password')
+  await visible('Password changed. Other sessions have been signed out.')
+  password = replacement
+  await click('Back to tasks')
+  await visible(email)
+  await visible('Orchid')
   await page.reload()
   await login('Sign in')
+  await click('My profile')
+  assert.equal(await field('Name').inputValue(),'Mira')
+  assert.equal(await field('Email').inputValue(),email)
+  await click('Back to tasks')
   await visible('Orchid')
   await fits(320)
   await page.locator('.badge.High').waitFor()

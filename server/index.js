@@ -2,7 +2,8 @@ import express from 'express'
 import mongoose from 'mongoose'
 import { ApolloServer } from '@apollo/server'
 import { expressMiddleware } from '@as-integrations/express5'
-import { auth, requireLogin } from './auth.js'
+import { auth, requireLogin, currentSession } from './auth.js'
+import { profile } from './profile.js'
 import { cache, prepareIndex, typeDefs, resolvers } from './tasks.js'
 import { User } from './models.js'
 import { limit } from './limits.js'
@@ -21,7 +22,8 @@ const app = express()
 app.use('/api/login', limit('login',30))
 app.use('/api/register', limit('register',30))
 app.use('/api', express.json(), auth)
-app.use('/graphql', limit('ip',500), requireLogin, limit('graphql',100), express.json(), expressMiddleware(api, {
+app.use('/api/profile', requireLogin, limit('profile',30), currentSession, profile)
+app.use('/graphql', limit('ip',500), requireLogin, limit('graphql',100), currentSession, express.json(), expressMiddleware(api, {
   context:async ({req}) => ({owner:req.owner})
 }))
 app.use((err, req, res, next) => {

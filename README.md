@@ -2,6 +2,16 @@
 
 A local task manager for Windows. Read PLAN.md for the assessment checklist. This implementation was developed with AI assistance. Review and test it before submission and check any rules in the invitation.
 
+## My profile
+
+Sign in and select **My profile** in the task header. The dialog shows your saved name and email. Older accounts start with an empty name. Add a name of 1–80 characters and choose **Save profile**. No database migration or reset is needed.
+
+To change the email, enter the new address and confirm your current password. Addresses are trimmed, lowercased and unique. A duplicate address returns an error without saving any part of the update. Check the address carefully because this local app does not verify ownership by email.
+
+Choose **Change password** to enter the current password and type a different new one twice. Use at least eight characters, with a maximum of 72 UTF-8 bytes. Choose **Save password**. A successful password or email change keeps this tab signed in with a replacement token. Other sessions are rejected on their next protected request. A name-only change does not revoke sessions.
+
+For a manual check, create a disposable account, add a task, then change all three profile fields. Select **Back to tasks**, sign out and sign in with the new email and password. Check that the saved name and task remain. Try a wrong current password, mismatched confirmation and a duplicate address to see the validation messages. Use the same workflow in a narrow window.
+
 ## Using priorities and pages
 
 Choose Low (green), Medium (amber) or High (red) when creating or editing a task. Each badge includes text. Existing tasks without a priority appear as Medium, including when filtering. No migration or database reset is required.
@@ -67,7 +77,7 @@ Use the plus button in the terminal panel for a second terminal. Run `npm.cmd ru
 
 Run `node --env-file=.env --test server/unit.test.js` for four quick checks without Docker. Node loads the secret and runs isolated checks for GraphQL operations, model defaults, invalid input and JWT authentication.
 
-Open a third terminal. Run `npm.cmd run build` to compile the React site into client/dist. Run `npm.cmd test` with the API and services running. Node counts seven tests including four unit tests, the integration workflow and two nested checks. The integration test creates temporary accounts and cleans up their records. Use the same .env file for the API and tests.
+Open a third terminal. Run `npm.cmd run build` to compile the React site into client/dist. Run `npm.cmd test` with the API and services running. Node counts eight tests including four unit tests, the integration workflow and three nested checks. The integration test creates temporary accounts and cleans up their records. Use the same .env file for the API and tests.
 
 For the browser test, install Google Chrome if needed and run `npm.cmd run browser` with both servers running and Vite on port 5173. Playwright Core runs Chrome in the background and tests the user interface with a temporary account. Chrome is only needed for this test. If Vite chooses a different port, close any duplicate Vite process and restart it. See VERIFICATION.md for results and limits.
 
@@ -86,7 +96,8 @@ Try these manual checks too.
 - package.json defines the commands and libraries. client/vite.config.js forwards local requests to avoid separate browser origins.
 - server/models.js defines users and tasks. MongoDB is the permanent record. Mongoose checks field types and timestamps.
 - server/auth.js handles REST requests to POST /api/register and POST /api/login. bcrypt hashes passwords. The JWT identifies the owner on protected requests.
-- server/index.js connects services and mounts Apollo Server at /graphql. server/tasks.js implements the two queries and three mutations. Redis saves separate lists for ten minutes. Writes clear the owner's list. Direct Elasticsearch updates keep the design simple. Search uses the index for matching IDs and rechecks ownership in MongoDB.
+- server/index.js connects services and mounts Apollo Server at /graphql. server/tasks.js implements the three queries and three mutations. Redis saves separate lists for ten minutes. Writes clear the owner's list. Direct Elasticsearch updates keep the design simple. Search uses the index for matching IDs and rechecks ownership in MongoDB.
+- client/Profile.jsx calls server/profile.js with a bearer token. GET /api/profile returns only name and email. PATCH /api/profile accepts name, email, currentPassword and newPassword. Sensitive updates require currentPassword and return a replacement token. Confirmation is checked in the browser. The server uses the signed account ID and checks the session version in MongoDB for both profile and GraphQL requests. The profile routes share a Redis limit of 30 requests per account per minute.
 - client/main.jsx uses React Context for the current account and Apollo Client for task requests. A fresh client on login keeps accounts separate. client/style.css handles small screens.
 
 ### Backend pagination
