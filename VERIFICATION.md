@@ -70,7 +70,7 @@ The 11 automated results count the Node tests and the Chrome workflow once. The 
 | Due dates and reminders | PASS — optional local date and time input, user-specific schedule, in-app due-soon and overdue notifications, dismissal and completed-task suppression verified. |
 | Redis rate limiting | PASS — the test primed a disposable user's Redis counter at 99, observed success at 100, HTTP 429 and Retry-After on the next request, success for a different account and recovery after shortened expiry. Login and registration use the same middleware with separate IP counters. Their normal flows were exercised without exhausting the shared IP budget. |
 
-The invitation email specifies a two-day submission deadline. Deadline compliance and early-submission points depend on the invitation receipt and final submission times. The GitHub upload does not count as submission. The PDF contains no explicit AI assistance restriction. The README discloses assistance.
+
 
 ## Reproduce and interpret
 
