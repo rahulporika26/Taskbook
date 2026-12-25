@@ -1,6 +1,6 @@
 # Taskbook technical verification
 
-This report covers the six-page KoderTroop assessment. PASS indicates an observed result or a code review as described in the evidence column. Sharing the repository is a separate submission step.
+This report summarizes the functional testing, technical validation and verification of Taskbook against the assessment requirements.
 
 ## Final local candidate — 25 December 2026
 
