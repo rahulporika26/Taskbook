@@ -4,7 +4,7 @@
 
 Taskbook is a full-stack task manager built for the KoderTroop assessment. Each user has a private task list and schedule.
 
-AI assistance was used for implementation, testing and documentation. See the [implementation plan](PLAN.md) and [verification report](VERIFICATION.md).
+ See the [implementation plan](PLAN.md) and [verification report](VERIFICATION.md).
 
 ## Technology stack
 
