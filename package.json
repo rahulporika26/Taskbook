@@ -1,0 +1,32 @@
+{
+  "name": "taskbook",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "api": "node --env-file=.env server/index.js",
+    "dev": "vite client",
+    "build": "vite build client",
+    "test": "node --env-file=.env --test server/unit.test.js server/test.js",
+    "browser": "node --test server/browser.test.js"
+  },
+  "dependencies": {
+    "@apollo/client": "^3.13.8",
+    "@apollo/server": "^5.0.0",
+    "@as-integrations/express5": "^1.1.2",
+    "bcryptjs": "^3.0.2",
+    "express": "^5.1.0",
+    "graphql": "^16.11.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^9.13.6",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "redis": "^5.5.6"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^7.0.0"
+  },
+  "overrides": {
+    "@graphql-tools/utils": "13.2.4"
+  }
+}
