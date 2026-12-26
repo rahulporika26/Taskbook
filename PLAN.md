@@ -34,4 +34,4 @@ Pagination, priority filtering and Redis rate limiting were implemented before p
 4. Add a responsive React profile dialog with separate password confirmation, feedback and a return to the task list.
 5. Test existing and new functionality, account isolation, session revocation, Chrome layout, build, dependency audit and data preservation. Results are in VERIFICATION.md.
 
-The fifth bonus adds optional due dates, a private schedule and in-app notifications one hour before the deadline and at expiry. See README.md for the workflow and VERIFICATION.md for test results. For final handoff, share the hosted repository link with the assessor and confirm they can access it.
+The fifth bonus adds optional due dates, a private schedule and in-app notifications one hour before the deadline and at expiry. See README.md for the workflow and VERIFICATION.md for test results. 
