@@ -2,8 +2,6 @@
 
 Build a private to-do list. A person signs up, signs in, writes tasks and finds them again. Two people can use the same app without seeing or changing each other's work.
 
-The deadline is three days from receipt of the link. Check your invitation for the exact time and any separate AI rules. Earlier submission earns extra points. The six-page PDF gives no explicit AI policy. Review and understand any assisted work and disclose it honestly.
-
 ## Phase 1 — tools, storage and identity
 
 1. Open this folder in VS Code. Use Terminal → New Terminal for PowerShell. Install Git for history, Node.js LTS with npm for JavaScript and Docker Desktop with Linux containers for the three data services. Verify each tool before starting.
@@ -22,7 +20,7 @@ The deadline is three days from receipt of the link. Check your invitation for t
 
 1. Run integration tests against real services. Check cache hits, expiry and invalidation, both search fields, edits, deletion and cross-account isolation. Build the frontend. Check narrow and wide screens and restart to confirm persistence.
 2. Rehearse the README from a clean checkout. Explain library choices, environment variables, Redis and Elasticsearch setup and troubleshooting. Review readable modern JavaScript, component boundaries, error handling and secrets before committing.
-3. Share the repository with the assessor through GitHub or another version control host. Confirm they can access it.
+
 
 ## Bonus progress
 
